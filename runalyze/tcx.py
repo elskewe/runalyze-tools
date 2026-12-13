@@ -49,7 +49,8 @@ def translate_activity_type(activity_type: str) -> str:
         "Laufen": "Running",
         "Radfahren": "Biking",
         "Schwimmen": "Swimming",
-        "Wandern": "Hiking"
+        "Wandern": "Hiking",
+        "Aquajogging": "Aquajogging"
     }
 
     return mapping.get(activity_type, "Other")
