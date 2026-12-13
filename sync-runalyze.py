@@ -20,7 +20,7 @@ RUNALYZE_CREDENTIALS_FILE = "runalyze_credentials.json"
 SECONDARY_RUNALYZE_CREDENTIALS_FILE = "runalyze_credentials_secondary.json"
 
 CYCLING_SPORTS = {"cycling", "biking", "virtual ride", "virtual cycling", "radfahren", "virtuelles radfahren"}
-ZWIFT_START_TOLERANCE = datetime.timedelta(minutes=10)
+ZWIFT_START_TOLERANCE = datetime.timedelta(minutes=15)
 
 
 def _load_sync_start_time(config_file: str = CONFIG_FILE, now: datetime.datetime | None = None) -> datetime.datetime:
