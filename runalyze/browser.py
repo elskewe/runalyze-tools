@@ -84,7 +84,7 @@ def merge_activity_file(activity_id: int, fit_path: Path) -> None:
             if dropzones.count() != 2:
                 raise RuntimeError("Runalyze merge dialog did not show the expected CSV and track-data upload areas.")
             with page.expect_file_chooser(timeout=PAGE_TIMEOUT) as chooser_info:
-                dropzones.nth(1).click()
+                dropzones.nth(0).click()
             chooser_info.value.set_files(str(fit_path))
 
             page.get_by_role(
