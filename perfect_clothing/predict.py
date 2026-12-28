@@ -46,12 +46,20 @@ def score_outfits(input_data: pd.DataFrame, outfit_encoding: list[dict[str, int]
 
 def recommend_best(input_data: pd.DataFrame, model, candidate_outfits, top_k=1, *,
                    percentages=True) -> pd.DataFrame:
-    """Return the top outfits. Use top_k=None for all and percentages=False for raw probabilities."""
-    is_race = input_data["is_race"].item()
+    """Rank outfits by their mean probabilities across rows with the same race status.
+
+    Use top_k=None for all outfits and percentages=False for raw probabilities.
+    """
+    if input_data["is_race"].nunique(dropna=False) != 1:
+        raise ValueError("Provide at least one row and use the same race status for all rows.")
+    is_race = input_data["is_race"].iloc[0]
     # only score outfit with a necessary race clothing item if it is a race
     valid_outfits = assumptions.valid_outfits(candidate_outfits, is_race)
-    probs = score_outfits(input_data, valid_outfits, model)
-    ranked = rank_outfits(valid_outfits, probs, is_race)[:top_k]
+    probabilities = [
+        score_outfits(input_data.iloc[[i]], valid_outfits, model)
+        for i in range(len(input_data))
+    ]
+    ranked = rank_outfits(valid_outfits, np.mean(probabilities, axis=0), is_race)[:top_k]
     return format_percentages(ranked) if percentages else ranked
 
 
