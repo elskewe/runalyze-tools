@@ -11,6 +11,17 @@ from perfect_clothing import assumptions
 from perfect_clothing.prepare_data import clean_data, save_candidate_outfits
 
 
+def test_valid_outfits_ignores_empty_layers(monkeypatch):
+    items = assumptions.SORTED_CLOTHING["upper_body"]
+    monkeypatch.setattr(assumptions, "CLOTHING_ONLY_FOR_RACES", [items[-1]])
+    monkeypatch.setitem(assumptions.NECESSARY_RACE_CLOTHING, "upper_body", [items[-1]])
+
+    empty = {"upper_body_layer1": 0}
+    worn = {"upper_body_layer1": len(items)}
+    assert assumptions.valid_outfits([empty, worn], False) == [empty]
+    assert assumptions.valid_outfits([empty, worn], True) == [worn]
+
+
 @pytest.mark.parametrize(
     "recency_years, expected_ids",
     [
