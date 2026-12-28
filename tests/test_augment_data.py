@@ -36,6 +36,34 @@ def make_base_row():
     })
 
 
+def test_duration_and_stopped_time_across_sunset(monkeypatch):
+    row = make_base_row()
+    row["date_time"] = pd.Timestamp("2020-03-20 18:20+01:00")
+    row["cloud_cover"] = 0
+    row["duration"] = 2400
+    row["elapsed_time"] = 2400.4
+    row["distance"] = 8
+    row["pace"] = row["x_pace"] = 12
+    row["comfort_int"] = -1
+    row["note_sentiment"] = 0
+    monkeypatch.setattr(assumptions, "INPUT_COLUMNS", {"stopped_time": -300})
+    shorter, longer = sorted(augment_data.generate_new_duration(1, row), key=lambda r: r["duration"])
+    stopped, = augment_data.generate_new_features(1, row, 0, [], 2)
+
+    for generated, duration, stop in [(shorter, 36, 0), (longer, 44, 0), (stopped, 40, 10)]:
+        assert generated["duration"] == pytest.approx(duration * 60)
+        assert generated["stopped_time"] == stop * 60
+        assert generated["distance"] == pytest.approx(duration / 5)
+        assert generated["pace"] == generated["x_pace"] == 12
+        elapsed = (duration + stop) * 60
+        assert generated["elapsed_time"] == pytest.approx(elapsed, abs=1)
+        assert generated["end_time_utc"] == row["date_time"].tz_convert("UTC") + pd.Timedelta(seconds=elapsed)
+        ui_ghi = augment_data.weather.radiation_features(row["date_time"], elapsed, 0, 0, 0)
+        assert {k: generated[k] for k in ui_ghi} == pytest.approx(ui_ghi.iloc[0].to_dict())
+    assert shorter["ghi_middle"] + shorter["ghi_end"] > 0
+    assert stopped["ghi_middle"] + stopped["ghi_end"] == pytest.approx(0)
+
+
 def _run_with_delta(monkeypatch, delta, threshold):
     """Helper: monkeypatches radiation to add `delta` to each GHI component and runs
     `generate_new_features`. Returns the produced rows.

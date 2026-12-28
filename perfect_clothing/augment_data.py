@@ -142,12 +142,23 @@ def generate_new_outfit_ok(id_: int, base_row: pd.Series, encoded_clothing_colum
     ]
 
 
+def _update_elapsed_time(row: dict) -> dict:
+    elapsed_time = row["duration"] + row["stopped_time"]
+    row["elapsed_time"] = elapsed_time
+    row.update(assumptions.get_utc_time_columns(row["date_time"], elapsed_time))
+    radiation = weather.radiation_features(row["date_time"], elapsed_time, row["cloud_cover"],
+                                          row["latitude"], row["longitude"])
+    row.update(radiation.iloc[0])
+    return row
+
+
 def generate_new_duration(id_: int, base_row: pd.Series) -> list[dict]:
     """Adds new rows by adjusting the duration slightly
 
     The assumptions being that this wont change the label
     """
-    return [base_row.to_dict() | {"id": id_, "duration": base_row["duration"]*factor}
+    return [_update_elapsed_time(base_row.to_dict() | {"id": id_, "duration": base_row["duration"]*factor,
+                                                      "distance": base_row["distance"]*factor})
             for factor in [1 + assumptions.INVARIANT_DURATION_CHANGE, 1 - assumptions.INVARIANT_DURATION_CHANGE]]
 
 
@@ -270,7 +281,7 @@ def generate_new_features(id_: int, base_row: pd.Series, most_frequent_comfort_l
                 new_stopped_time = base_row["stopped_time"] + direction * factor
                 if new_stopped_time < 0:
                     continue  # invalid stopped_time
-                new_rows.append({feature: new_stopped_time})
+                new_rows.append(_update_elapsed_time(base_row.to_dict() | {feature: new_stopped_time}))
             case _:
                 new_rows.append({feature: base_row[feature] + direction * factor})
 
