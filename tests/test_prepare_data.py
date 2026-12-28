@@ -11,6 +11,17 @@ from perfect_clothing import assumptions
 from perfect_clothing.prepare_data import clean_data, save_candidate_outfits
 
 
+@pytest.mark.parametrize(
+    "names, expected",
+    [
+        (["Langarmshirt", "2. Langarmshirt"], ("Langarmshirt", "Langarmshirt")),
+        (["Unterziehshirt mit kurzen Ärmeln", "Schuhe"], ("T-Shirt",)),
+    ],
+)
+def test_convert_equipment_keeps_aliases(names, expected):
+    assert assumptions.convert_equipment([{"name": name} for name in names]) == expected
+
+
 def test_valid_outfits_ignores_empty_layers(monkeypatch):
     items = assumptions.SORTED_CLOTHING["upper_body"]
     monkeypatch.setattr(assumptions, "CLOTHING_ONLY_FOR_RACES", [items[-1]])

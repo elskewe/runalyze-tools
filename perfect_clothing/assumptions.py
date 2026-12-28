@@ -338,8 +338,10 @@ def convert_equipment(equipment: list[dict[str, str | int]]) -> tuple[str, ...]:
     specified conversions
     """
     # apply replacements and remove everything that is not a clothing item
-    out = [CLOTHING_REPLACEMENTS.get(name, name) for d in equipment
-           if (name := d.get("name")) in ALL_CLOTHING_ITEMS or name in INVALID_CLOTHING
+    names = (d.get("name") for d in equipment)
+    replaced = (CLOTHING_REPLACEMENTS.get(name, name) for name in names)
+    out = [name for name in replaced
+           if name in ALL_CLOTHING_ITEMS or name in INVALID_CLOTHING
            # also keep items if they might be reduced to a single item later
            or name in [e for t in CLOTHING_REPLACEMENTS_MULTI for e in t]]
     out = replace_tuple(out, CLOTHING_REPLACEMENTS_MULTI)
