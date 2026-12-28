@@ -40,8 +40,8 @@ def _run_with_delta(monkeypatch, delta, threshold):
     """Helper: monkeypatches radiation to add `delta` to each GHI component and runs
     `generate_new_features`. Returns the produced rows.
     """
-    orig_inputs = assumptions.INPUT_COLUMNS.copy()
-    assumptions.INPUT_COLUMNS = {"ghi_start": 1, "ghi_middle": 1, "ghi_end": 1}
+    monkeypatch.setattr(assumptions, "INPUT_COLUMNS", {"ghi_start": 1, "ghi_middle": 1, "ghi_end": 1})
+    monkeypatch.setattr(assumptions, "GHI_AUGMENTATION_THRESHOLD", threshold)
 
     def fake_rad(df, include_groups=False):
         return pd.DataFrame({
@@ -50,19 +50,15 @@ def _run_with_delta(monkeypatch, delta, threshold):
             "ghi_end": df["ghi_end"] + delta,
         }, index=df.index)
 
-    monkeypatch.setattr("perfect_clothing.augment_data.get_radiation_data", fake_rad)
-    assumptions.GHI_AUGMENTATION_THRESHOLD = threshold
+    monkeypatch.setattr(augment_data.weather, "get_radiation_data", fake_rad)
 
-    rows = augment_data.generate_new_features(
+    return augment_data.generate_new_features(
         id_=0,
         base_row=make_base_row(),
         encoded_clothing_columns=["upper_body_layer1", "lower_body_layer1"],
         most_frequent_comfort_label=1,
         augmentation_factor=2,
     )
-
-    assumptions.INPUT_COLUMNS = orig_inputs
-    return rows
 
 
 @pytest.mark.parametrize("delta,threshold,expect_any", [
