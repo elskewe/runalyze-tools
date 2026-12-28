@@ -45,7 +45,7 @@ def predict_outfit(temperature: float, wind_speed_: float, cloud_cover_perc: flo
         wind_speed=wind_speed_,  # is already in km/h in Runalyze data
         duration=duration_min * 60,
         stopped_time=stopped_time_min * 60,
-        x_pace=60 / pace_min_km,
+        x_pace=60 / x_pace_min_km,
         pace=60 / pace_min_km,
         variability_index_pace=variability_index_pace_,
         is_race=is_race,
