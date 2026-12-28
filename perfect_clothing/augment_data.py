@@ -247,8 +247,8 @@ def generate_new_features(id_: int, base_row: pd.Series, most_frequent_comfort_l
                 tmp_df[ghi_columns] = tmp_df.groupby(["latitude", "longitude"], group_keys=False) \
                     .apply(weather.get_radiation_data, include_groups=False)
 
-                diff_sign = np.sign((weather.ghi_raw(tmp_df.iloc[0]) - weather.ghi_raw(base_row)).to_numpy())
-                if (np.sign(diff_sign + factor) != np.sign(factor)).any():
+                ghi_change = weather.ghi_raw(tmp_df.iloc[0]) - weather.ghi_raw(base_row)
+                if (ghi_change * new_label_direction < 0).any() or not ghi_change.any():
                     # The new radiation values don't all change in the right direction (or none
                     # change at all), thus this augmentation is dropped (this can e.g. occur when
                     # the time is put on the other side of the noon)

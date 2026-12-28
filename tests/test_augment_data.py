@@ -71,3 +71,30 @@ def test_ghi_augmentation_delta(monkeypatch, delta, threshold, expect_any):
         assert rows, "augmentation should occur when avg change > threshold"
     else:
         assert rows == [], "augmentation should be suppressed when avg change <= threshold"
+
+
+@pytest.mark.parametrize("factor", [1, 2, 4])
+@pytest.mark.parametrize("sentiment,changes,expected", [
+    (1, (10, 0, 10), True),
+    (1, (10, 5, -1), False),
+    (-1, (-10, -5, -1), True),
+    (-1, (-10, 1, -5), False),
+    (-1, (0, 0, 0), False),  # the first two readings are dark and the last is unchanged
+])
+def test_solar_direction(monkeypatch, factor, sentiment, changes, expected):
+    monkeypatch.setattr(assumptions, "INPUT_COLUMNS", {"ghi_end": 1})
+    row = make_base_row()
+    monkeypatch.setattr(assumptions, "can_outfit_be_zuHeiss", lambda outfit, is_race: False)
+    row["comfort_int"] = sentiment
+    row["note_sentiment"] = sentiment
+    row["date_time"] = pd.Timestamp("2020-01-01 11:00" if sentiment > 0 else "2020-01-01 06:00")
+    row["ghi_start"], row["ghi_middle"], row["ghi_end"] = (-10, 10, 10) if sentiment > 0 else (0, 0, 10)
+
+    def fake_rad(df):
+        start, middle, end = augment_data.weather.ghi_raw(row) + changes
+        return pd.DataFrame({"ghi_start": start - middle, "ghi_middle": middle,
+                             "ghi_end": end - middle}, index=df.index)
+
+    monkeypatch.setattr(augment_data.weather, "get_radiation_data", fake_rad)
+    rows = augment_data.generate_new_features(0, row, 0, [], factor)
+    assert bool(rows) == expected
