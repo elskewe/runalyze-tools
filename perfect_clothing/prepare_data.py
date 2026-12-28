@@ -179,7 +179,7 @@ def save_candidate_outfits(data: pd.DataFrame, encoded_clothing_columns: list[st
     with open(assumptions.CANDIDATE_OUTFITS_FILENAME, "w", encoding="utf-8") as f:
         json.dump(outfits, f, indent=4)
 
-    return [{k: v for k, v in d.items() if k not in ("n_worn", "race_only", "last_worn")} for d in outfits]  # type: ignore
+    return outfits_df[encoded_clothing_columns + ["race_only"]].to_dict(orient="records")
 
 
 def filter_close_activities(data_df: pd.DataFrame) -> pd.DataFrame:

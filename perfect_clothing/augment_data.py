@@ -21,12 +21,20 @@ def augment_data(data: pd.DataFrame, encoded_clothing_columns: list[str],
     Furthermore, to balance the categories afterwards, the other features might be modified as well
     to get more data for less frequent categories.
     """
+    candidates_by_race = {
+        is_race: [
+            {column: candidate[column] for column in encoded_clothing_columns}
+            for candidate in assumptions.valid_outfits(candidate_outfits, is_race)
+        ]
+        for is_race in (False, True)
+    }
     new_rows = []
 
     for id_, current_row in track(data.iterrows(), total=len(data),
                                   description="Augmenting data with new outfits and durations"):
-        new_rows.extend(generate_new_outfit(id_, current_row, encoded_clothing_columns, candidate_outfits))
-        new_rows.extend(generate_new_outfit_ok(id_, current_row, encoded_clothing_columns, candidate_outfits))
+        candidates = candidates_by_race[current_row["is_race"]]
+        new_rows.extend(generate_new_outfit(id_, current_row, encoded_clothing_columns, candidates))
+        new_rows.extend(generate_new_outfit_ok(id_, current_row, encoded_clothing_columns, candidates))
         new_rows.extend(generate_new_duration(id_, current_row))
 
     with Progress() as progress:
