@@ -27,16 +27,8 @@ def predict_outfit(temperature: float, wind_speed_: float, cloud_cover_perc: flo
                    is_race: bool, include_compression_socks: bool, latitude_: float, longitude_: float,
                    average_temperature: bool = False):
     temperatures = [temperature - 1, temperature, temperature + 1] if average_temperature else [temperature]
-    radiation_df = pd.DataFrame({
-        "date_time": date_,
-        "elapsed_time": [(duration_min + stopped_time_min) * 60],
-        "cloud_cover": cloud_cover_perc,
-        "latitude": latitude_,
-        "longitude": longitude_
-    })
-    ghi = radiation_df.groupby(["latitude", "longitude"], group_keys=False).apply(
-        weather.get_radiation_data, include_groups=False
-    )
+    ghi = weather.radiation_features(date_, (duration_min + stopped_time_min) * 60,
+                                     cloud_cover_perc, latitude_, longitude_)
     x_pace_min_km = pace_min_km/variability_index_pace_
     # Build your feature row from inputs
     features = ghi.iloc[[0] * len(temperatures)].reset_index(drop=True).assign(

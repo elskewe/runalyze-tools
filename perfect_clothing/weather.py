@@ -53,6 +53,19 @@ def ghi_raw(row: pd.Series) -> pd.Series:
     return row[["ghi_start", "ghi_middle", "ghi_end"]] + row["ghi_middle"] * np.array([1, 0, 1])
 
 
+def radiation_features(date_time: datetime, elapsed_time: float, cloud_cover: float,
+                       latitude: float, longitude: float) -> pd.DataFrame:
+    data = pd.DataFrame({
+        "date_time": date_time,
+        "elapsed_time": [elapsed_time],
+        "cloud_cover": cloud_cover,
+        "latitude": latitude,
+        "longitude": longitude,
+    })
+    return data.groupby(["latitude", "longitude"], group_keys=False).apply(
+        get_radiation_data, include_groups=False)
+
+
 def get_radiation_data(data: pd.DataFrame) -> pd.DataFrame:
     """Returns the radiation data for a given data frame.
 
