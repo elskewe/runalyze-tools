@@ -4,6 +4,7 @@ Run with python -B -m tests.experiments.clothing_benchmark.
 """
 
 import json
+from contextlib import contextmanager
 from functools import lru_cache
 from unittest.mock import patch
 
@@ -21,12 +22,12 @@ START = "2025-08-09"
 SEED = 42
 
 
-def recordings():
+def recordings(start=START):
     activities = load_data.get_data()
     dates = pd.Series([row["date_time"] for row in activities])
     times = pd.DataFrame({"date_time": dates, "elapsed_time": [row.get("elapsed_time") for row in activities]})
     sessions = activity_sessions(times)
-    held_out = dates.str[:10].ge(START).groupby(sessions).transform("any")
+    held_out = dates.str[:10].ge(start).groupby(sessions).transform("any")
     with open(a.GEOPY_CACHE, encoding="utf-8") as file:
         locations = json.load(file)
 
@@ -124,7 +125,8 @@ def compare(past, later, columns):
             evaluate(name, rows, cv, trees, leaves)
 
 
-def main():
+@contextmanager
+def cached_radiation():
     # Memoize identical radiation calls across repeated augmentation of the same recording.
     radiation = weather.get_radiation
 
@@ -136,6 +138,11 @@ def main():
         return cached(lat, lon, tuple(dates), tuple(cover)) if len(dates) == 3 else radiation(lat, lon, dates, cover)
 
     with patch.object(weather, "get_radiation", get_radiation):
+        yield
+
+
+def main():
+    with cached_radiation():
         compare(*recordings())
 
 
