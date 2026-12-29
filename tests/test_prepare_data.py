@@ -12,10 +12,9 @@ from perfect_clothing.prepare_data import clean_data, filter_close_activities, s
 from tests.experiments.clothing_calibration import activity_sessions
 
 
-def test_prepare_data_normalizes_only_rounding_shortfalls(monkeypatch):
-    monkeypatch.setattr(assumptions, "get_location", lambda *args: ("", 50, 8))
+def running_activities(duration, elapsed_times):
     start = pd.Timestamp("2026-06-01 10:00", tz="UTC")
-    activities = [{
+    return [{
         "id": i,
         "sport": {"name": "running"},
         "date_time": start.isoformat(),
@@ -27,10 +26,23 @@ def test_prepare_data_normalizes_only_rounding_shortfalls(monkeypatch):
         "note": "",
         "distance": 5,
         "x_pace": 10,
-        "duration": 1800,
+        "duration": duration,
         "elapsed_time": elapsed,
-    } for i, elapsed in enumerate([1798, 1799, 1799.5, 1800, 1801])]
+    } for i, elapsed in enumerate(elapsed_times)]
 
+
+@pytest.mark.filterwarnings("error::FutureWarning")
+def test_prepare_data_rounds_integer_elapsed_time_to_fractional_duration(monkeypatch):
+    monkeypatch.setattr(assumptions, "get_location", lambda *args: ("", 50, 8))
+    data, _ = prepare_data.prepare_data(running_activities(562.4, [562]))
+    assert data["elapsed_time"].tolist() == [562.4]
+    assert data["stopped_time"].tolist() == [0]
+
+
+def test_prepare_data_normalizes_only_rounding_shortfalls(monkeypatch):
+    monkeypatch.setattr(assumptions, "get_location", lambda *args: ("", 50, 8))
+    activities = running_activities(1800, [1798, 1799, 1799.5, 1800, 1801])
+    start = pd.Timestamp(activities[0]["date_time"])
     data, _ = prepare_data.prepare_data(activities)
     assert data["elapsed_time"].tolist() == [1798, 1800, 1800, 1800, 1801]
     assert data["stopped_time"].tolist() == [-2, 0, 0, 0, 1]

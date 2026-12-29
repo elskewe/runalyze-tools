@@ -22,6 +22,7 @@ def prepare_data(data: list[api.ActivityType]) -> tuple[pd.DataFrame, list[str]]
     data_df = remove_invalid_data(data_df)
     data_df = remove_unused_columns(data_df)
     # Recorded elapsed time can round down to one second less than moving time.
+    data_df["elapsed_time"] = data_df["elapsed_time"].astype(float)
     shortfall = data_df["duration"] - data_df["elapsed_time"]
     rounded = (shortfall > 0) & (shortfall <= 1)
     data_df.loc[rounded, "elapsed_time"] = data_df.loc[rounded, "duration"]
