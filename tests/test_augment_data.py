@@ -37,6 +37,45 @@ def make_base_row():
     })
 
 
+@pytest.mark.parametrize("sentiments, expected", [
+    ([-1, 0, 1], None),
+    ([-1, 0, -1], -1),
+    ([0, 0, 0], 0),
+])
+def test_merged_activity_sentiment(sentiments, expected):
+    rows = pd.DataFrame({
+        "date_time": pd.date_range("2026-01-01", periods=3, freq="20min", tz="UTC"),
+        "duration": 1200,
+        "elapsed_time": 1200,
+        "distance": 3,
+        "x_pace": 10,
+        "temperature": 5,
+        "wind_speed": 5,
+        "cloud_cover": 0,
+        "latitude": 0,
+        "longitude": 0,
+        "sport": "running",
+        "comfort_int": 0,
+        "is_race": False,
+        "timezone_offset": 0,
+        "weather_condition": "sunny",
+        "upper_body_layer1": 1,
+        "note_sentiment": sentiments,
+        "note": ["first", "middle", "last"],
+    })
+    rows = assumptions.calc_derived_columns(rows)
+    merges = augment_data.generate_merged_activities(rows, ["upper_body_layer1"])
+    assert rows["note_sentiment"].tolist() == sentiments
+    assert rows["note"].tolist() == ["first", "middle", "last"]
+    if expected is None:
+        assert merges == []
+        return
+    merged, = merges
+    assert merged["source_ids"] == (0, 1, 2)
+    assert merged["note_sentiment"] == expected
+    assert merged["note"] == "first\n\nmiddle\n\nlast"
+
+
 def test_merged_activity_retains_every_source_id():
     rows = pd.DataFrame({
         "date_time": pd.date_range("2026-01-01", periods=2, freq="20min", tz="UTC"),

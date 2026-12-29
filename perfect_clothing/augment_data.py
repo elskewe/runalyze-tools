@@ -360,8 +360,11 @@ def generate_merged_activities(data: pd.DataFrame, encoded_clothing_columns: lis
                 queue.extend([row for _, row in data.loc[list(new_ids)].iterrows()])
 
         if len(group_ids) > 1:
-            merged_row = merge_activities(data.loc[sorted(group_ids)], encoded_clothing_columns)
-            new_rows.append(merged_row.to_dict() | {"id": merged_row.name, "is_merged": True})
+            group = data.loc[sorted(group_ids)]
+            # A neutral segment can connect opposing notes. Skip the whole group to avoid an arbitrary split.
+            if not {-1, 1}.issubset(group["note_sentiment"]):
+                merged_row = merge_activities(group, encoded_clothing_columns)
+                new_rows.append(merged_row.to_dict() | {"id": merged_row.name, "is_merged": True})
 
         id_processed.update(group_ids)
 
