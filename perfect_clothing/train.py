@@ -36,7 +36,7 @@ def train():
         data = load_data.get_data()
         data_df, encoded_clothing_columns = prepare_data(data)
         candidate_outfits = save_candidate_outfits(data_df, encoded_clothing_columns)
-        data_df = augment_data(data_df, encoded_clothing_columns, candidate_outfits)
+        data_df = augment_data(data_df, encoded_clothing_columns, candidate_outfits, stop_rng=np.random.default_rng())
         print("Created augmented df")
         data_df = filter_close_activities(data_df)
 
