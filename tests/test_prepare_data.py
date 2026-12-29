@@ -8,7 +8,32 @@ import pandas as pd
 import pytest
 
 from perfect_clothing import assumptions
-from perfect_clothing.prepare_data import clean_data, save_candidate_outfits
+from perfect_clothing.prepare_data import clean_data, filter_close_activities, save_candidate_outfits
+from tests.experiments.clothing_calibration import activity_sessions
+
+
+def test_close_activities_keep_merge_if_any_contributor_survives():
+    data = pd.DataFrame({
+        "end_time_utc": pd.date_range("2026-01-01", periods=6, freq="5min", tz="UTC"),
+        "is_race": False,
+        "is_augmented": [False, False, False, True, True, True],
+        "source_ids": [None, None, None, None, (1, 2), (2, 3)],
+    }, index=[1, 2, 3, 2, 2, 3])
+    kept = filter_close_activities(data)
+    assert kept.index.tolist() == [1, 2]
+    assert kept["source_ids"].dropna().tolist() == [(1, 2)]
+    assert filter_close_activities(data.drop(columns="source_ids")).index.tolist() == [1]
+
+
+def test_activity_sessions_use_running_end_and_ignore_comfort():
+    start = pd.Timestamp("2026-01-01", tz="UTC")
+    data = pd.DataFrame({
+        "date_time": start + pd.to_timedelta([75, 0, 5, 96], unit="min"),
+        "elapsed_time": [300, 3600, 300, 240],
+        "comfort_int": [1, 0, -1, 0],
+    }, index=[4, 1, 2, 5])
+    assert activity_sessions(data).to_dict() == {4: 0, 1: 0, 2: 0, 5: 1}
+    assert activity_sessions(data.drop(index=1)).to_dict() == {4: 1, 2: 0, 5: 2}
 
 
 @pytest.mark.parametrize(

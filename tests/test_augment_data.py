@@ -36,6 +36,25 @@ def make_base_row():
     })
 
 
+def test_merged_activity_retains_every_source_id():
+    rows = pd.DataFrame({
+        "date_time": pd.date_range("2026-01-01", periods=2, freq="20min", tz="UTC"),
+        "duration": [1200, 1800],
+        "elapsed_time": [1200, 1800],
+        "distance": [3, 4.5],
+        "x_pace": 10,
+        "temperature": 5,
+        "wind_speed": 5,
+        "cloud_cover": 0,
+        "latitude": 0,
+        "longitude": 0,
+    }, index=[8, 2])
+    merged = augment_data.merge_activities(rows, [])
+    assert merged.name == 2
+    assert merged["source_ids"] == (8, 2)
+    assert merged["duration"] == 3000
+
+
 def test_duration_and_stopped_time_across_sunset(monkeypatch):
     row = make_base_row()
     row["date_time"] = pd.Timestamp("2020-03-20 18:20+01:00")

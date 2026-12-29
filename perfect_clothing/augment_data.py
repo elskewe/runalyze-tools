@@ -426,6 +426,7 @@ def merge_activities(data: pd.DataFrame, encoded_clothing_columns: list[str]) ->
     if result["pace"] > result["x_pace"]:
         raise ValueError(f"Invalid pace values: pace {result['pace']} is greater than x_pace {result['x_pace']}")
     result["wind_chill"] = weather.wind_chill(result["temperature"], result["wind_speed"])
+    result["source_ids"] = tuple(data.index)
     return result
 
 

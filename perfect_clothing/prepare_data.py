@@ -192,7 +192,7 @@ def filter_close_activities(data_df: pd.DataFrame) -> pd.DataFrame:
     """Remove activities where the end time is less than MIN_ACTIVITY_TIME_GAP from the end of the previous activity.
 
     Filtering is based on non-augmented activities. Activities identified for removal are removed by ID,
-    which also removes all augmented versions.
+    which also removes their synthetic variants. Keep a complete merge if any contributor survives.
     """
     non_augmented = data_df[~data_df['is_augmented']].sort_values('end_time_utc')
     ids_to_remove = set()
@@ -201,4 +201,8 @@ def filter_close_activities(data_df: pd.DataFrame) -> pd.DataFrame:
         if (row['end_time_utc'] - prev_end) < assumptions.MIN_ACTIVITY_TIME_GAP and not row["is_race"]:
             ids_to_remove.add(idx)
         prev_end = row['end_time_utc']
-    return data_df[~data_df.index.isin(ids_to_remove)]
+    keep = ~data_df.index.isin(ids_to_remove)
+    if "source_ids" in data_df:
+        merged = data_df["source_ids"].notna()
+        keep[merged] = data_df.loc[merged, "source_ids"].map(lambda ids: not ids_to_remove.issuperset(ids))
+    return data_df[keep]
