@@ -21,6 +21,10 @@ def prepare_data(data: list[api.ActivityType]) -> tuple[pd.DataFrame, list[str]]
     data_df = convert_to_df(data) # type: ignore
     data_df = remove_invalid_data(data_df)
     data_df = remove_unused_columns(data_df)
+    # Recorded elapsed time can round down to one second less than moving time.
+    shortfall = data_df["duration"] - data_df["elapsed_time"]
+    rounded = (shortfall > 0) & (shortfall <= 1)
+    data_df.loc[rounded, "elapsed_time"] = data_df.loc[rounded, "duration"]
     data_df = assumptions.calc_derived_columns(data_df)
     # recorded cloud cover is not reliable
     data_df["cloud_cover"] = data_df["weather_condition"].apply(assumptions.get_cloud_cover)

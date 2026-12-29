@@ -7,9 +7,37 @@ sys.path.append(str(Path(__file__).parents[1]))
 import pandas as pd
 import pytest
 
-from perfect_clothing import assumptions
+from perfect_clothing import assumptions, prepare_data
 from perfect_clothing.prepare_data import clean_data, filter_close_activities, save_candidate_outfits
 from tests.experiments.clothing_calibration import activity_sessions
+
+
+def test_prepare_data_normalizes_only_rounding_shortfalls(monkeypatch):
+    monkeypatch.setattr(assumptions, "get_location", lambda *args: ("", 50, 8))
+    start = pd.Timestamp("2026-06-01 10:00", tz="UTC")
+    activities = [{
+        "id": i,
+        "sport": {"name": "running"},
+        "date_time": start.isoformat(),
+        "timezone_offset": 0,
+        "weather_condition": "sunny",
+        "temperature": 15,
+        "wind_speed": 5,
+        "equipment": [{"name": "T-Shirt"}, {"name": "Kurze Hose"}],
+        "note": "",
+        "distance": 5,
+        "x_pace": 10,
+        "duration": 1800,
+        "elapsed_time": elapsed,
+    } for i, elapsed in enumerate([1798, 1799, 1799.5, 1800, 1801])]
+
+    data, _ = prepare_data.prepare_data(activities)
+    assert data["elapsed_time"].tolist() == [1798, 1800, 1800, 1800, 1801]
+    assert data["stopped_time"].tolist() == [-2, 0, 0, 0, 1]
+    assert data["end_time_utc"].equals(start + pd.to_timedelta(data["elapsed_time"], unit="s"))
+    radiation = data[["ghi_start", "ghi_middle", "ghi_end"]]
+    for i in [1, 2]:
+        pd.testing.assert_series_equal(radiation.loc[i], radiation.loc[3], check_names=False)
 
 
 def test_close_activities_keep_merge_if_any_contributor_survives():
