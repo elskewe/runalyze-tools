@@ -12,7 +12,8 @@ from perfect_clothing import assumptions, weather
 
 
 def augment_data(data: pd.DataFrame, encoded_clothing_columns: list[str],
-                 candidate_outfits: list[dict[str, int]], *, include_merges: bool = True) -> pd.DataFrame:
+                 candidate_outfits: list[dict[str, int]], *, include_merges: bool = True,
+                 stop_rng: np.random.Generator | None = None) -> pd.DataFrame:
     """Adds more examples where the label is not ok.
 
     Basic idea: if an outfit is too warm, every outfit that only contains the same or warmer items
@@ -52,7 +53,7 @@ def augment_data(data: pd.DataFrame, encoded_clothing_columns: list[str],
             for id_, current_row in progress.track(data.iterrows(), task_id=task,
                                                    total=len(data)*len(augmentation_range), completed=i*len(data)):
                 new_rows.extend(generate_new_features(id_, current_row, most_frequent_comfort_label,
-                                                      encoded_clothing_columns, factor))
+                                                      encoded_clothing_columns, factor, stop_rng=stop_rng))
 
     for id_, current_row in track(data.iterrows(), total=len(data),
                                   description="Augmenting data with new features which change the label"):
@@ -166,7 +167,8 @@ def generate_new_duration(id_: int, base_row: pd.Series) -> list[dict]:
 
 
 def generate_new_features(id_: int, base_row: pd.Series, most_frequent_comfort_label: int,
-                          encoded_clothing_columns: list[str], augmentation_factor: int) -> list[dict]:
+                          encoded_clothing_columns: list[str], augmentation_factor: int, *,
+                          stop_rng: np.random.Generator | None = None) -> list[dict]:
     """Moves each of the features (by `augmentation_factor`) to get additional rows with the same label.
 
     To combat label imbalance, this is only done for labels which are not the most frequent one. The
@@ -281,7 +283,11 @@ def generate_new_features(id_: int, base_row: pd.Series, most_frequent_comfort_l
                     continue  # invalid x_pace
                 new_rows.append({feature: new_x_pace, "pace": new_pace})
             case "stopped_time":
-                new_stopped_time = base_row["stopped_time"] + direction * factor
+                change = direction * factor
+                if stop_rng is not None:
+                    half_step = abs(direction) / 2
+                    change += stop_rng.uniform(-half_step, half_step)
+                new_stopped_time = base_row["stopped_time"] + change
                 if new_stopped_time < 0:
                     continue  # invalid stopped_time
                 new_rows.append(_update_elapsed_time(base_row.to_dict() | {feature: new_stopped_time}))

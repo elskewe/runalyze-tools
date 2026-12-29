@@ -5,6 +5,7 @@ from pathlib import Path
 # the import path so that `perfect_clothing` can be imported.
 sys.path.append(str(Path(__file__).parents[1]))
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -53,6 +54,40 @@ def test_merged_activity_retains_every_source_id():
     assert merged.name == 2
     assert merged["source_ids"] == (8, 2)
     assert merged["duration"] == 3000
+
+
+@pytest.mark.parametrize("label, stops, seed, fixed_time, expected", [
+    (-1, 0, 3, 600, np.random.default_rng(3).uniform(450, 750)),
+    (1, 610, 3, 10, None),
+    (1, 590, 21, None, 590 - 600 + np.random.default_rng(21).uniform(-150, 150)),
+])
+def test_centered_stops_check_sampled_time(monkeypatch, label, stops, seed, fixed_time, expected):
+    row = make_base_row()
+    row["date_time"] = pd.Timestamp("2020-03-20 18:20+01:00")
+    row["duration"] = 2400
+    row["distance"] = 8
+    row["stopped_time"] = stops
+    row["comfort_int"] = label
+    row["comfort"] = assumptions.REVERSE_TEMPERATURE_LABEL_MAPPING[label]
+    row["note_sentiment"] = 0
+    monkeypatch.setattr(assumptions, "INPUT_COLUMNS", {"stopped_time": -300})
+    columns = ["upper_body_layer1", "lower_body_layer1"]
+    row["upper_body_layer1"] = 3
+    fixed = augment_data.generate_new_features(1, row, 0, columns, 2)
+    sampled = augment_data.generate_new_features(1, row, 0, columns, 2, stop_rng=np.random.default_rng(seed))
+    assert [r["stopped_time"] for r in fixed] == ([] if fixed_time is None else [fixed_time])
+    if expected is None:
+        assert not sampled
+        return
+    generated, = sampled
+    assert generated["stopped_time"] == pytest.approx(expected)
+    for key in ("id", "comfort", "comfort_int", "duration", "distance"):
+        assert generated[key] == (1 if key == "id" else row[key])
+    elapsed = 2400 + expected
+    assert generated["elapsed_time"] == pytest.approx(elapsed)
+    assert generated["end_time_utc"] == row["date_time"].tz_convert("UTC") + pd.to_timedelta(elapsed, unit="s")
+    ghi = augment_data.weather.radiation_features(row["date_time"], elapsed, 100, 0, 0)
+    assert {k: generated[k] for k in ghi} == pytest.approx(ghi.iloc[0].to_dict())
 
 
 def test_duration_and_stopped_time_across_sunset(monkeypatch):
