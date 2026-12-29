@@ -12,7 +12,7 @@ from perfect_clothing import assumptions, weather
 
 
 def augment_data(data: pd.DataFrame, encoded_clothing_columns: list[str],
-                 candidate_outfits: list[dict[str, int]]) -> pd.DataFrame:
+                 candidate_outfits: list[dict[str, int]], *, include_merges: bool = True) -> pd.DataFrame:
     """Adds more examples where the label is not ok.
 
     Basic idea: if an outfit is too warm, every outfit that only contains the same or warmer items
@@ -58,9 +58,12 @@ def augment_data(data: pd.DataFrame, encoded_clothing_columns: list[str],
                                   description="Augmenting data with new features which change the label"):
         new_rows.extend(generate_new_features_ok(id_, current_row, encoded_clothing_columns, assumptions.MAX_AUGMENTATION_FACTOR))
 
-    new_rows.extend(generate_merged_activities(data, encoded_clothing_columns))
+    if include_merges:
+        new_rows.extend(generate_merged_activities(data, encoded_clothing_columns))
 
     # add to base dataframe
+    if not new_rows:
+        return data
     new_rows = [r | {"is_augmented": True} for r in new_rows]
     return pd.concat([data, pd.DataFrame.from_records(new_rows, index="id")])
 

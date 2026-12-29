@@ -161,8 +161,8 @@ def encode_clothing_layers(data: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]
 
     return data, new_columns
 
-def save_candidate_outfits(data: pd.DataFrame, encoded_clothing_columns: list[str]) -> list[dict[str, int]]:
-    """Saves the candidate outfits to a json file for later use."""
+def candidate_outfits(data: pd.DataFrame, encoded_clothing_columns: list[str]) -> pd.DataFrame:
+    """Compute outfit eligibility from the supplied recordings."""
     outfits_df = data.assign(date_time=pd.to_datetime(data["date_time"], utc=True)).groupby(
         encoded_clothing_columns, as_index=False, sort=False).agg(
         n_worn=("date_time", "size"),
@@ -174,6 +174,12 @@ def save_candidate_outfits(data: pd.DataFrame, encoded_clothing_columns: list[st
         axis=1,
     )
     outfits_df["last_worn"] = outfits_df["last_worn"].dt.strftime("%Y-%m-%d")
+    return outfits_df
+
+
+def save_candidate_outfits(data: pd.DataFrame, encoded_clothing_columns: list[str]) -> list[dict[str, int]]:
+    """Saves the candidate outfits to a json file for later use."""
+    outfits_df = candidate_outfits(data, encoded_clothing_columns)
     outfits = outfits_df.to_dict(orient="records")
 
     with open(assumptions.CANDIDATE_OUTFITS_FILENAME, "w", encoding="utf-8") as f:

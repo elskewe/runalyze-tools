@@ -17,17 +17,23 @@ from perfect_clothing.augment_data import augment_data
 from perfect_clothing.train import weight_dates
 
 
+def activity_sessions(data: pd.DataFrame) -> pd.Series:
+    """Group overlapping and adjacent recordings by time alone."""
+    times = a.get_utc_time_columns(data["date_time"], data["elapsed_time"].fillna(0))
+    ordered = pd.DataFrame(times).sort_values("date_time_utc")
+    previous_end = ordered["end_time_utc"].cummax().shift()
+    gaps = ordered["date_time_utc"] - previous_end
+    return gaps.gt(a.MAX_MERGE_TIME_DIFFERENCE).cumsum().reindex(data.index)
+
+
 def split_sessions(activities):
     """Keep adjacent segments together regardless of clothing or comfort."""
-    sessions = []
-    end = None
-    for activity in sorted(activities, key=lambda row: pd.Timestamp(row["date_time"])):
-        start = pd.Timestamp(activity["date_time"])
-        if end is None or start - end > a.MAX_MERGE_TIME_DIFFERENCE:
-            sessions.append([])
-            end = start
-        sessions[-1].append(activity)
-        end = max(end, start + pd.Timedelta(seconds=activity.get("elapsed_time") or 0))
+    activities = sorted(activities, key=lambda row: pd.Timestamp(row["date_time"]))
+    times = pd.DataFrame({
+        "date_time": [row["date_time"] for row in activities],
+        "elapsed_time": [row.get("elapsed_time") for row in activities],
+    })
+    sessions = [list(group) for _, group in pd.Series(activities).groupby(activity_sessions(times))]
     first, second = int(len(sessions) * .6), int(len(sessions) * .8)
     return [[row for session in reversed(block) for row in reversed(session)]
             for block in (sessions[:first], sessions[first:second], sessions[second:])]

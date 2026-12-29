@@ -14,7 +14,7 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.model_selection import StratifiedGroupKFold
 
 from perfect_clothing import assumptions as a, load_data, predict, prepare_data, train, weather
-from tests.experiments.clothing_calibration import recorded_only
+from tests.experiments.clothing_calibration import activity_sessions, recorded_only
 
 
 START = "2025-08-09"
@@ -25,7 +25,7 @@ def recordings():
     activities = load_data.get_data()
     dates = pd.Series([row["date_time"] for row in activities])
     times = pd.DataFrame({"date_time": dates, "elapsed_time": [row.get("elapsed_time") for row in activities]})
-    sessions = prepare_data.activity_sessions(times)
+    sessions = activity_sessions(times)
     held_out = dates.str[:10].ge(START).groupby(sessions).transform("any")
     with open(a.GEOPY_CACHE, encoding="utf-8") as file:
         locations = json.load(file)
@@ -93,7 +93,7 @@ def compare(past, later, columns):
         print("Winter top", top.outfit, top.n, round(top["P(ok)"], 3), flush=True)
 
     # Reproduce the committed augmentation and ID-based filtering on the historical block.
-    rows = train.augment_data(past, columns, candidates).drop(columns="source_ids")
+    rows = train.augment_data(past, columns, candidates).drop(columns="source_ids", errors="ignore")
     rows = prepare_data.filter_close_activities(rows).drop_duplicates(features)
     models = [(100, 17), (316, 31)]
     for trees, leaves in models:
@@ -102,7 +102,8 @@ def compare(past, later, columns):
         evaluate("committed", rows, cv, trees, leaves)
 
     # Keep the outer test block fixed and give both alternatives identical inner folds.
-    splits = list(StratifiedGroupKFold(shuffle=True, random_state=SEED).split(past, past.comfort_int, past.session_id))
+    splits = list(StratifiedGroupKFold(shuffle=True, random_state=SEED).split(past, past.comfort_int,
+                                                                            activity_sessions(past)))
     for name in ("shared", "per-fold"):
         blocks, cv = [], []
         offset = 0
