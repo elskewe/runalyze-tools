@@ -36,7 +36,7 @@ def train():
         data = load_data.get_data()
         data_df, encoded_clothing_columns = prepare_data(data)
         candidate_outfits = save_candidate_outfits(data_df, encoded_clothing_columns)
-        data_df = augment_data(data_df, encoded_clothing_columns, candidate_outfits)
+        data_df = augment_data(data_df, encoded_clothing_columns, candidate_outfits, stop_rng=np.random.default_rng())
         print("Created augmented df")
         data_df = filter_close_activities(data_df)
 
@@ -49,20 +49,34 @@ def train():
                group_activities=False, model_filename=assumptions.MODEL_FILENAME)
 
 
+def activity_groups(data: pd.DataFrame) -> pd.Index:
+    """Use the merged row's ID for every contributing segment and its synthetic variants."""
+    if "source_ids" not in data:
+        return data.index
+    group_by_id = {source_id: merged_id
+                   for merged_id, source_ids in data["source_ids"].dropna().items()
+                   for source_id in source_ids}
+    return data.index.map(lambda id_: group_by_id.get(id_, id_))
+
+
 def train_core(data: pd.DataFrame, encoded_clothing_columns: list[str], n_estimators=-1, num_leaves=31, group_activities=True,
                model_filename=assumptions.MODEL_FILENAME):
     """Actually train the model.
 
     n_estimator is passed to LGBMClassifier. If it is -1, it will be optimized beforehand by a
-    hyperparameter search. `group_activities` determines whether all augmented activities based on
-    the same base activity should be kept in the same fold for CV and train/test split.
+    hyperparameter search. For CV and the train/test split, `group_activities=True` keeps each
+    activity and its augmented variants together. When contributor IDs are available, it also
+    groups each merge with its contributing activities. With `group_activities=False`, each row
+    is assigned independently.
     """
     # drop duplicated rows
-    data = data[~data[[*assumptions.INPUT_COLUMNS, *encoded_clothing_columns]].duplicated()]
+    keep = ~data[[*assumptions.INPUT_COLUMNS, *encoded_clothing_columns]].duplicated()
+    # Group before dropping duplicates because a duplicate merge can still link distinct segments.
+    groups = activity_groups(data)[keep] if group_activities else np.arange(keep.sum())
+    data = data[keep]
     x = data[[*assumptions.INPUT_COLUMNS, *encoded_clothing_columns]]
     y = data["comfort_int"]
-    train_idx, test_idx = next(
-        StratifiedGroupKFold(shuffle=True).split(x, y, data.index if group_activities else range(0, len(x))))
+    train_idx, test_idx = next(StratifiedGroupKFold(shuffle=True).split(x, y, groups))
     x_train, x_test, y_train, y_test = x.iloc[train_idx], x.iloc[test_idx], y.iloc[train_idx], y.iloc[test_idx]
     weights = weight_dates(data["date_time"])
     weights[data["is_augmented"]] = 0.5 * weights  # decrease weight of augmented data
@@ -71,7 +85,7 @@ def train_core(data: pd.DataFrame, encoded_clothing_columns: list[str], n_estima
     # this is a list instead of a generator to allow pickle and use in both the hyperparameter
     # search and actual training
     cv = list(StratifiedGroupKFold(shuffle=True)
-              .split(x_train, y_train, data.index[train_idx] if group_activities else range(0, len(train_idx))))
+              .split(x_train, y_train, groups[train_idx]))
 
     base = lgb.LGBMClassifier(n_estimators=n_estimators, num_leaves=num_leaves, reg_alpha=0.01, reg_lambda=0.01,
                               verbose=-1, class_weight="balanced", importance_type="gain",)

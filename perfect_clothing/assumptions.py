@@ -338,8 +338,10 @@ def convert_equipment(equipment: list[dict[str, str | int]]) -> tuple[str, ...]:
     specified conversions
     """
     # apply replacements and remove everything that is not a clothing item
-    out = [CLOTHING_REPLACEMENTS.get(name, name) for d in equipment
-           if (name := d.get("name")) in ALL_CLOTHING_ITEMS or name in INVALID_CLOTHING
+    names = (d.get("name") for d in equipment)
+    replaced = (CLOTHING_REPLACEMENTS.get(name, name) for name in names)
+    out = [name for name in replaced
+           if name in ALL_CLOTHING_ITEMS or name in INVALID_CLOTHING
            # also keep items if they might be reduced to a single item later
            or name in [e for t in CLOTHING_REPLACEMENTS_MULTI for e in t]]
     out = replace_tuple(out, CLOTHING_REPLACEMENTS_MULTI)
@@ -396,11 +398,11 @@ def valid_outfits(candidate_outfits: list[dict[str, int]], is_race: bool) -> lis
                       if (not is_race and not outfit.get("race_only", False)
                           # if not a race, the outfit must not have race only clothing
                           and not any(any(SORTED_CLOTHING[category][v-1] in CLOTHING_ONLY_FOR_RACES
-                                          for k, v in outfit.items() if k.startswith(category))
+                                          for k, v in outfit.items() if k.startswith(category) and v != 0)
                                       for category in SORTED_CLOTHING))
                       # if a race, the outfit must have some of the necessary race clothing
                       or (is_race and all(any(SORTED_CLOTHING[category][v-1] in items
-                                              for k, v in outfit.items() if k.startswith(category))
+                                              for k, v in outfit.items() if k.startswith(category) and v != 0)
                                           for category, items in NECESSARY_RACE_CLOTHING.items()))]
 
 def outfit_to_string(outfit_encoding: dict[str, int], abbreviate = False):

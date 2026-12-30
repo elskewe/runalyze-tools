@@ -24,47 +24,41 @@ def format_pace(pace_min_km: float):
 @lru_cache
 def predict_outfit(temperature: float, wind_speed_: float, cloud_cover_perc: float, duration_min: float,
                    stopped_time_min: float, pace_min_km: float, variability_index_pace_: float, date_: datetime,
-                   is_race: bool, include_compression_socks: bool, latitude_: float, longitude_: float):
-    radiation_df = pd.DataFrame({
-        "date_time": date_,
-        "elapsed_time": [(duration_min + stopped_time_min) * 60],
-        "cloud_cover": cloud_cover_perc,
-        "latitude": latitude_,
-        "longitude": longitude_
-    })
-    ghi = radiation_df.groupby(["latitude", "longitude"], group_keys=False).apply(
-        weather.get_radiation_data, include_groups=False
-    )
+                   is_race: bool, include_compression_socks: bool, latitude_: float, longitude_: float,
+                   average_temperature: bool = False):
+    temperatures = [temperature - 1, temperature, temperature + 1] if average_temperature else [temperature]
+    ghi = weather.radiation_features(date_, (duration_min + stopped_time_min) * 60,
+                                     cloud_cover_perc, latitude_, longitude_)
     x_pace_min_km = pace_min_km/variability_index_pace_
     # Build your feature row from inputs
-    features = pd.DataFrame([{
-        "temperature": temperature,
-        "wind_chill": weather.wind_chill(temperature, wind_speed_),
-        "wind_speed": wind_speed_,  # is already in km/h in Runalyze data
-        "duration": duration_min*60,
-        "stopped_time": stopped_time_min*60,
-        "x_pace": 60/pace_min_km,
-        "pace": 60/pace_min_km,
-        "variability_index_pace": variability_index_pace_,
-        "ghi_start": ghi["ghi_start"].values[0],
-        "ghi_middle": ghi["ghi_middle"].values[0],
-        "ghi_end": ghi["ghi_end"].values[0],
-        "is_race": is_race}])
+    features = ghi.iloc[[0] * len(temperatures)].reset_index(drop=True).assign(
+        temperature=temperatures,
+        wind_chill=[weather.wind_chill(temp, wind_speed_) for temp in temperatures],
+        wind_speed=wind_speed_,  # is already in km/h in Runalyze data
+        duration=duration_min * 60,
+        stopped_time=stopped_time_min * 60,
+        x_pace=60 / x_pace_min_km,
+        pace=60 / pace_min_km,
+        variability_index_pace=variability_index_pace_,
+        is_race=is_race,
+    )
     print(features)
-    best_outfits = predict.recommend_best(features, MODEL, CANDIDATE_OUTFITS, top_k=100)
-    best_outfits_alternative = predict.recommend_best(features, ALTERNATIVE_MODEL, CANDIDATE_OUTFITS, top_k=100)
-    for df in [best_outfits, best_outfits_alternative]:
-        df.rename(columns={"zuHeiss": "zh"}, inplace=True)
+    tables = []
+    for model in (MODEL, ALTERNATIVE_MODEL):
+        top = predict.recommend_best(features, model, CANDIDATE_OUTFITS, top_k=100)
+        df = filter_compression_socks(top, include_compression_socks)
+        df = df.rename(columns={"zuHeiss": "zh"})
         df["zh"] = df["zh"].map({True: "🔥", False: ""})
-    return filter_compression_socks(best_outfits, include_compression_socks), \
-           filter_compression_socks(best_outfits_alternative, include_compression_socks), \
-           format_pace(pace_min_km), format_pace(x_pace_min_km), weather.ghi_mean(ghi.iloc[0])
+        tables.append(df)
+    return (*tables, format_pace(pace_min_km), format_pace(x_pace_min_km),
+            weather.ghi_mean(ghi.iloc[0]))
 
 
 with gr.Blocks(fill_width=True) as demo:
     with gr.Row():
         with gr.Column(scale=2):
             temp = gr.Slider(-10, 35, step=1, value=15, label="Temperature (°C)")
+            average_temperature = gr.Checkbox(label="Average predictions over ±1 °C")
             wind_speed = gr.Slider(0, 30, step=1, value=0, label="Wind speed (km/h)")
             cloud_cover = gr.Slider(0, 100, step=10, value=50, label="Cloud cover (%)")
             with gr.Row():
@@ -94,7 +88,7 @@ with gr.Blocks(fill_width=True) as demo:
             output_df_alternative = gr.DataFrame(show_row_numbers=True)
 
     inputs = [temp, wind_speed, cloud_cover, duration, stopped_time, pace, variability_index_pace, date, race,
-              compression_socks, latitude, longitude]
+              compression_socks, latitude, longitude, average_temperature]
     change_args = {"fn": predict_outfit, "inputs": inputs,
                    "outputs": [output_df, output_df_alternative, pace_display, x_pace_display, ghi]}
     for i in inputs:

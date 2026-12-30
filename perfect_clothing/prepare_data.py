@@ -21,6 +21,11 @@ def prepare_data(data: list[api.ActivityType]) -> tuple[pd.DataFrame, list[str]]
     data_df = convert_to_df(data) # type: ignore
     data_df = remove_invalid_data(data_df)
     data_df = remove_unused_columns(data_df)
+    # Recorded elapsed time can round down to one second less than moving time.
+    data_df["elapsed_time"] = data_df["elapsed_time"].astype(float)
+    shortfall = data_df["duration"] - data_df["elapsed_time"]
+    rounded = (shortfall > 0) & (shortfall <= 1)
+    data_df.loc[rounded, "elapsed_time"] = data_df.loc[rounded, "duration"]
     data_df = assumptions.calc_derived_columns(data_df)
     # recorded cloud cover is not reliable
     data_df["cloud_cover"] = data_df["weather_condition"].apply(assumptions.get_cloud_cover)
@@ -161,8 +166,8 @@ def encode_clothing_layers(data: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]
 
     return data, new_columns
 
-def save_candidate_outfits(data: pd.DataFrame, encoded_clothing_columns: list[str]) -> list[dict[str, int]]:
-    """Saves the candidate outfits to a json file for later use."""
+def candidate_outfits(data: pd.DataFrame, encoded_clothing_columns: list[str]) -> pd.DataFrame:
+    """Compute outfit eligibility from the supplied recordings."""
     outfits_df = data.assign(date_time=pd.to_datetime(data["date_time"], utc=True)).groupby(
         encoded_clothing_columns, as_index=False, sort=False).agg(
         n_worn=("date_time", "size"),
@@ -174,19 +179,25 @@ def save_candidate_outfits(data: pd.DataFrame, encoded_clothing_columns: list[st
         axis=1,
     )
     outfits_df["last_worn"] = outfits_df["last_worn"].dt.strftime("%Y-%m-%d")
+    return outfits_df
+
+
+def save_candidate_outfits(data: pd.DataFrame, encoded_clothing_columns: list[str]) -> list[dict[str, int]]:
+    """Saves the candidate outfits to a json file for later use."""
+    outfits_df = candidate_outfits(data, encoded_clothing_columns)
     outfits = outfits_df.to_dict(orient="records")
 
     with open(assumptions.CANDIDATE_OUTFITS_FILENAME, "w", encoding="utf-8") as f:
         json.dump(outfits, f, indent=4)
 
-    return [{k: v for k, v in d.items() if k not in ("n_worn", "race_only", "last_worn")} for d in outfits]  # type: ignore
+    return outfits_df[encoded_clothing_columns + ["race_only"]].to_dict(orient="records")
 
 
 def filter_close_activities(data_df: pd.DataFrame) -> pd.DataFrame:
     """Remove activities where the end time is less than MIN_ACTIVITY_TIME_GAP from the end of the previous activity.
 
     Filtering is based on non-augmented activities. Activities identified for removal are removed by ID,
-    which also removes all augmented versions.
+    which also removes their synthetic variants. Keep a complete merge if any contributor survives.
     """
     non_augmented = data_df[~data_df['is_augmented']].sort_values('end_time_utc')
     ids_to_remove = set()
@@ -195,4 +206,8 @@ def filter_close_activities(data_df: pd.DataFrame) -> pd.DataFrame:
         if (row['end_time_utc'] - prev_end) < assumptions.MIN_ACTIVITY_TIME_GAP and not row["is_race"]:
             ids_to_remove.add(idx)
         prev_end = row['end_time_utc']
-    return data_df[~data_df.index.isin(ids_to_remove)]
+    keep = ~data_df.index.isin(ids_to_remove)
+    if "source_ids" in data_df:
+        merged = data_df["source_ids"].notna()
+        keep[merged] = data_df.loc[merged, "source_ids"].map(lambda ids: not ids_to_remove.issuperset(ids))
+    return data_df[keep]
